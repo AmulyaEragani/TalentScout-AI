@@ -1,0 +1,362 @@
+{
+  "generated_at": "2026-12-13",
+  "analysis_status": "complete",
+  "executive_summary": "This report summarizes 20 unique sampled job posting(s) for Software Engineer in Texas, including 14 posted in the last seven days; it is not a measure of total market demand. DataAnnotation appears most often in this sample (5 posting(s)). Salary values appear in 100% of the sample; 0 value(s) are confirmed employer-disclosed and 1 are provider-reported. Candidate supply cannot be inferred from postings, so the hiring outlook is a qualified demand-side estimate.",
+  "demand": {
+    "relevant_unique_posting_count": 20,
+    "recency_distribution": {
+      "0-7 days": 14,
+      "8-30 days": 6,
+      "31-90 days": 0,
+      "90+ days": 0,
+      "unknown": 0
+    },
+    "top_hiring_employers": [
+      {
+        "employer": "DataAnnotation",
+        "posting_count": 5
+      },
+      {
+        "employer": "IBM",
+        "posting_count": 4
+      },
+      {
+        "employer": "Housecall Pro",
+        "posting_count": 3
+      },
+      {
+        "employer": "dbt Labs",
+        "posting_count": 3
+      },
+      {
+        "employer": "Judge Group, Inc.",
+        "posting_count": 2
+      },
+      {
+        "employer": "Powell Industries",
+        "posting_count": 1
+      },
+      {
+        "employer": "Jobot",
+        "posting_count": 1
+      },
+      {
+        "employer": "Actalent",
+        "posting_count": 1
+      }
+    ],
+    "source_coverage": [
+      {
+        "source": "adzuna",
+        "posting_count": 20
+      }
+    ],
+    "data_completeness": {
+      "employer_percentage": 100.0,
+      "description_percentage": 100.0,
+      "date_percentage": 100.0,
+      "salary_percentage": 100.0
+    }
+  },
+  "compensation": {
+    "salary_disclosure_percentage": 100.0,
+    "employer_disclosed_posting_count": 0,
+    "estimated_salary_posting_count": 0,
+    "provider_reported_salary_posting_count": 1,
+    "missing_salary_posting_count": 0,
+    "unsupported_or_unparseable_salary_count": 19,
+    "currency_statistics": [
+      {
+        "currency": "USD",
+        "disclosed_posting_count": 0,
+        "estimated_posting_count": 0,
+        "provider_reported_posting_count": 1,
+        "annualized_median": 135000.0,
+        "annualized_p25": 135000.0,
+        "annualized_p75": 135000.0
+      }
+    ],
+    "limitations": [
+      "19 provider salary value(s) lacked a supported currency or period."
+    ]
+  },
+  "priority_skills": [
+    {
+      "skill": "machine learning",
+      "posting_count": 5,
+      "supporting_posting_ids": [
+        "5981751202",
+        "5982898102",
+        "5992937905",
+        "5994709018",
+        "6001834893"
+      ],
+      "evidence_snippets": [
+        "ver 100,000 professionals, including front-end, back-end, full-stack, machine learning, DevOps, and other software engineers who are driving real-world impact in AI development. \\n Our platform of"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "agile",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5984561747"
+      ],
+      "evidence_snippets": [
+        "are scalable, secure, and reliable. You will mentor engineers, drive Agile practices, and partner closely with product and IT stakeholders. This position offers t…"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "communication",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5998828794"
+      ],
+      "evidence_snippets": [
+        "interpersonal skills. You must have demonstrated effective pro-active communication skills as the position will require frequent inter-organizational and outside customer interactions. Key Responsibil"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "css",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5989970167"
+      ],
+      "evidence_snippets": [
+        "React.js development Strong knowledge of JavaScript (ES6), HTML5, and CSS3 Experience with state management libraries (e.g., Redux, Flux) Familiarity with Git version control Understan"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "git",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5989970167"
+      ],
+      "evidence_snippets": [
+        "with state management libraries (e.g., Redux, Flux) Familiarity with Git version control Understanding of modern front-end build pipelines and tools (Webpack, Babel, NPM) Good proble"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "html",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5989970167"
+      ],
+      "evidence_snippets": [
+        "ience with React.js development Strong knowledge of JavaScript (ES6), HTML5, and CSS3 Experience with state management libraries (e.g., Redux, Flux) Familiarity with Git version control"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "javascript",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5989970167"
+      ],
+      "evidence_snippets": [
+        "of hands-on experience with React.js development Strong knowledge of JavaScript (ES6), HTML5, and CSS3 Experience with state management libraries (e.g., Redux, Flux) Familiarity with Git ve"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "linux",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5989969751"
+      ],
+      "evidence_snippets": [
+        "ded software development for complex video recording systems built on Linux-based embedded computers. You will analyze and enhance an existing C codebase that interfaces with multiple c"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "react",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5989970167"
+      ],
+      "evidence_snippets": [
+        "ation: 12 Months Required Skills: 8 years of hands-on experience with React.js development Strong knowledge of JavaScript (ES6), HTML5, and CSS3 Experience with state management librari"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    },
+    {
+      "skill": "typescript",
+      "posting_count": 1,
+      "supporting_posting_ids": [
+        "5975947797"
+      ],
+      "evidence_snippets": [
+        "Software Engineer TypeScript Developer | Own Full-Stack Architecture in a High-Impact Consulting Environment This Jobot Job is hosted by:"
+      ],
+      "extraction_provenance": [
+        "taxonomy_fallback"
+      ]
+    }
+  ],
+  "skill_analysis": {
+    "methods": [
+      "taxonomy_fallback"
+    ],
+    "analyzed_posting_count": 20,
+    "description_coverage_percentage": 100.0,
+    "fallback_used": true,
+    "limitations": [
+      "Groq returned no validated skill evidence; full-description taxonomy matching was used as an offline fallback."
+    ]
+  },
+  "insights": [
+    {
+      "statement": "The sample contains 20 relevant unique posting(s).",
+      "confidence": "High",
+      "supporting_posting_count": 20,
+      "evidence_posting_ids": [
+        "5996272974",
+        "5996272986",
+        "5996272924",
+        "5996272946",
+        "5992937905",
+        "5984561747",
+        "5982898102",
+        "5975947797",
+        "6001834893",
+        "5981751202",
+        "5989969751",
+        "5989970167",
+        "5998828794",
+        "5994709018",
+        "5994772344",
+        "5994771972",
+        "5994772531",
+        "5996233668",
+        "5996233695",
+        "5996234394"
+      ]
+    },
+    {
+      "statement": "DataAnnotation appears most often in this sample (5 posting(s)).",
+      "confidence": "Low",
+      "supporting_posting_count": 5,
+      "evidence_posting_ids": [
+        "5992937905",
+        "5982898102",
+        "6001834893",
+        "5981751202",
+        "5994709018"
+      ]
+    }
+  ],
+  "recommended_role": {
+    "job_title": "Software Engineer",
+    "salary_band": null,
+    "priority_skills": [
+      "machine learning",
+      "agile",
+      "communication",
+      "css",
+      "git"
+    ]
+  },
+  "hiring_outlook": "Competitive",
+  "hiring_outlook_justification": "Qualified estimate from sampled posting demand only; postings cannot directly measure candidate supply, candidate quality, or fill difficulty.",
+  "confidence_thresholds": {
+    "High": "At least 20 unique postings with at least 70% of the relevant evidence field present.",
+    "Medium": "At least 8 unique postings, but the high-confidence threshold is not met.",
+    "Low": "Fewer than 8 unique postings or materially incomplete evidence."
+  },
+  "run_notes": [
+    "Validated hiring request.",
+    "Received clarification answers.",
+    "Generated search plan.",
+    "Search plan approved.",
+    "Preferences were not saved; explicit confirmation is required.",
+    "Processed 1 model-selected search call(s) for country 'us'.",
+    "Deduplicated to 20 posting(s).",
+    "Computed demand and compensation metrics from deduplicated evidence.",
+    "Prepared token-aware skill-analysis batches.",
+    "Skill batch 1 was skipped or failed: Skill extraction returned malformed structured output after bounded retries.",
+    "Skill batch 2 was skipped or failed: LLM token-per-minute budget reached; skill extraction was skipped for this batch.",
+    "No validated skill evidence was produced; skill analysis is incomplete.",
+    "Built structured market report.",
+    "Exported JSON and Markdown report.",
+    "Retried skill extraction using cached postings; no job search was repeated.",
+    "Skill retry completed without validated evidence.",
+    "Regenerated from cached evidence with deterministic taxonomy fallback; no provider or LLM call was made."
+  ],
+  "clarification_questions": [
+    {
+      "key": "specialization",
+      "question": "Which specialization should we research (for example backend, data, ML, or QA)?",
+      "rationale": "The role title is broad and would otherwise return unrelated postings."
+    }
+  ],
+  "clarification_answers": {
+    "specialization": "Software Engineer"
+  },
+  "approved_search_plan": {
+    "title_variants": [
+      "Software Engineer",
+      "software developer",
+      "backend engineer"
+    ],
+    "location": "Texas",
+    "date_posted_days": 30,
+    "target_posting_count": 20,
+    "work_arrangement": "unspecified",
+    "rationale": "Use a recent, location-specific sample and closely related title variants."
+  },
+  "assumptions": [
+    "Posting samples represent advertised demand, not total demand or candidate supply.",
+    "No exchange rates are assumed or applied."
+  ],
+  "limitations": [
+    "Skill extraction returned malformed structured output after bounded retries.",
+    "LLM token-per-minute budget reached; skill extraction was skipped for this batch.",
+    "19 provider salary value(s) lacked a supported currency or period.",
+    "Groq returned no validated skill evidence; full-description taxonomy matching was used as an offline fallback."
+  ],
+  "evidence_links": [
+    "https://www.adzuna.com/land/ad/5996272974?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=96E9191A544DCEB7979027C4FDFF5A0AE27FFAC3",
+    "https://www.adzuna.com/land/ad/5996272986?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=D0751045F091DA8EF7357088E0270AE12E888FC6",
+    "https://www.adzuna.com/land/ad/5996272924?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=A18AE50084588ED36079498DADB5866CC11AF90C",
+    "https://www.adzuna.com/land/ad/5996272946?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=94B383DE8325A9C39CCF333A8B7EE119C0489865",
+    "https://www.adzuna.com/land/ad/5992937905?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=54FCBC3631EBA449779069E3BC24C4180CDDA2A8",
+    "https://www.adzuna.com/land/ad/5984561747?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=132B1810F5F5D531AC3CF4C350210E2A38BD1D96",
+    "https://www.adzuna.com/land/ad/5982898102?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=40A7F5B3AAB5BEE4E81A9030B39ECD2B48E8EFBA",
+    "https://www.adzuna.com/land/ad/5975947797?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=552896D87FD9D60CFF2150A35E2C623E5F495EBB",
+    "https://www.adzuna.com/land/ad/6001834893?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=369CD2C15530F8C3578672E651208FEE8F296DC8",
+    "https://www.adzuna.com/land/ad/5981751202?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=DE3A993E7CEBE0AC3F3DFE52EE5FFF1A72C2F937",
+    "https://www.adzuna.com/land/ad/5989969751?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=7522CB0DBD7D6B07E2416DC50E9E22C7F7FDC0A0",
+    "https://www.adzuna.com/land/ad/5989970167?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=10A2E6C3AB0F1E3E8474374F42EC187C74FE81EE",
+    "https://www.adzuna.com/land/ad/5998828794?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=94C65FF69F609C78EC31D7B1F4F914E446DB4CCE",
+    "https://www.adzuna.com/land/ad/5994709018?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=0280B5952C158150925D533BCCE0101392D92C4B",
+    "https://www.adzuna.com/land/ad/5994772344?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=C11A5FAE4B6AAFF39AF06DC56F21F5CA57700F16",
+    "https://www.adzuna.com/land/ad/5994771972?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=AF1B92C0B86A8918952F365EC136BD8EBE848533",
+    "https://www.adzuna.com/land/ad/5994772531?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=1154D31C6BB683EB5C1BD2810D4DBBAD0F5B44F0",
+    "https://www.adzuna.com/land/ad/5996233668?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=3DEFFA7812012CFBA687245655CD15B220ED94EE",
+    "https://www.adzuna.com/land/ad/5996233695?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=12832A1BE2E0A10983669854E037E8375D21D6E0",
+    "https://www.adzuna.com/land/ad/5996234394?se=knkoU7H28RGj6o5JssM-ew&utm_medium=api&utm_source=da18000f&v=24DC0CECC322AD6A8C6089A758A29CC0C62A3571"
+  ]
+}

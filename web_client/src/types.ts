@@ -1,0 +1,9 @@
+export type WorkArrangement = "remote" | "hybrid" | "onsite" | "unspecified";
+export type Plan = { title_variants: string[]; location: string; date_posted_days: number; target_posting_count: number; work_arrangement: WorkArrangement; rationale: string };
+export type Interrupt = { kind: "clarification"; questions: { key: string; question: string; rationale: string }[] } | { kind: "plan_approval"; plan: Plan };
+export type ResearchState = { thread_id: string; values: Record<string, unknown>; next_nodes: string[]; interrupt: Interrupt | null; stage_index: number; stage: string; running: boolean; error: string | null; live_mode: boolean };
+export type Preferences = { currency: string | null; seniority: string | null; work_arrangement: WorkArrangement | null; preferred_locations: string[] };
+export type ReportSummary = { role: string; location: string; posting_count: number; analysis_status: string; generated_at?: string | null };
+export type HistoryEntry = { research_id: string; created_at: string; json_path: string; markdown_path: string } & ReportSummary;
+export type AssessmentSample = { sample_id: string; label: string } & ReportSummary;
+export type Posting = { source_id: string; source: string; title: string; company?: string | null; location?: string | null; description?: string | null; redirect_url: string; created_at?: string | null; salary_min?: number | null; salary_max?: number | null; salary_is_estimated?: boolean };

@@ -1,0 +1,21 @@
+# Runtime dependencies. Jooble uses the existing HTTPX client; no paid SDK is required.
+# 0.6 is the compatible stable line for Windows environments where the newer
+# LangGraph SDK's meteorjson native DLL is blocked by application control.
+langgraph==0.6.11
+langgraph-checkpoint-sqlite==2.0.11
+langchain==0.3.30
+langchain-groq==0.3.8
+# Pinned below the currently released SDK line, which imports a native DLL
+# blocked by application control on the target Windows environment.
+langsmith==0.3.45
+pydantic>=2.10,<3.0
+httpx>=0.28,<1.0
+python-dotenv>=1.0,<2.0
+streamlit>=1.42,<2.0
+plotly>=6.0,<7.0
+fastapi==0.115.12
+uvicorn>=0.30,<1.0
+
+# Development
+pytest>=8.0,<9.0
+pytest-mock>=3.14,<4.0

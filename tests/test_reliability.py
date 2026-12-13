@@ -1,0 +1,49 @@
+import httpx
+from dataclasses import replace
+
+from talent_scout.adzuna import AdzunaClient
+from talent_scout.graph import derive_country_from_location
+from talent_scout.persistence import PersistentJobCache, RequestQuota, TokenRateLimiter
+
+
+def test_request_quota_counts_retries_and_rate_limit() -> None:
+    quota = RequestQuota(max_requests=2, requests_per_minute=1)
+    assert quota.consume_attempt() is None
+    assert quota.consume_attempt() == "requests-per-minute limit reached"
+
+
+def test_adzuna_retry_consumes_graph_wide_quota(settings, tmp_path) -> None:
+    settings = replace(settings, live_mode=True, adzuna_app_id="test-id", adzuna_app_key="test-key")
+    quota = RequestQuota(max_requests=1, requests_per_minute=10)
+    client = AdzunaClient(settings, transport=httpx.MockTransport(lambda request: httpx.Response(500)), sleep=lambda _: None, max_attempts=2, quota=quota, cache=PersistentJobCache(tmp_path / "cache.sqlite", 3600))
+    result = client.search("Data Analyst", "Bangalore", country="in")
+    assert result.warning == "Adzuna request budget is exhausted."
+    assert client.telemetry.api_requests == 1
+    assert client.telemetry.retry_count == 1
+
+
+def test_adzuna_success_cache_persists_across_clients(settings, tmp_path) -> None:
+    settings = replace(settings, live_mode=True, adzuna_app_id="test-id", adzuna_app_key="test-key")
+    calls = 0
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={"count": 1, "results": [{"id": "a", "title": "Data Analyst", "redirect_url": "https://example.test/a"}]})
+    cache = PersistentJobCache(tmp_path / "cache.sqlite", 3600)
+    first = AdzunaClient(settings, transport=httpx.MockTransport(handler), cache=cache).search("Data Analyst", "Bangalore", country="in")
+    second_client = AdzunaClient(settings, transport=httpx.MockTransport(handler), cache=PersistentJobCache(tmp_path / "cache.sqlite", 3600))
+    second = second_client.search("Data Analyst", "Bangalore", country="in")
+    assert first.postings and second.postings
+    assert calls == 1
+    assert second_client.telemetry.cache_hits == 1
+
+
+def test_country_derivation_uses_hiring_location() -> None:
+    assert derive_country_from_location("Bangalore, India", "gb") == "in"
+    assert derive_country_from_location("Austin, Texas", "in") == "us"
+
+
+def test_token_rate_limiter_enforces_rolling_budget() -> None:
+    limiter = TokenRateLimiter(max_tokens_per_minute=100)
+    assert limiter.consume(60)
+    assert not limiter.consume(50)
