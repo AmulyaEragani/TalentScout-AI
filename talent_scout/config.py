@@ -41,6 +41,11 @@ class Settings:
     provider_requests_per_minute: int = 10
     analysis_tokens_per_minute: int = 4_000
     history_db: Path = Path("data/talentscout_history.sqlite")
+    provider_max_attempts: int = 3
+    analysis_max_attempts: int = 2
+    synthesis_max_attempts: int = 2
+    max_broaden_attempts: int = 2
+    bypass_job_cache: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -72,6 +77,11 @@ class Settings:
             provider_requests_per_minute=max(1, int(os.getenv("TALENT_SCOUT_PROVIDER_REQUESTS_PER_MINUTE", "10"))),
             analysis_tokens_per_minute=max(500, int(os.getenv("TALENT_SCOUT_ANALYSIS_TOKENS_PER_MINUTE", "4000"))),
             history_db=Path(os.getenv("TALENT_SCOUT_HISTORY_DB", "data/talentscout_history.sqlite")),
+            provider_max_attempts=max(1, min(3, int(os.getenv("TALENT_SCOUT_PROVIDER_MAX_ATTEMPTS", "3")))),
+            analysis_max_attempts=max(1, min(2, int(os.getenv("TALENT_SCOUT_ANALYSIS_MAX_ATTEMPTS", "2")))),
+            synthesis_max_attempts=max(1, min(2, int(os.getenv("TALENT_SCOUT_SYNTHESIS_MAX_ATTEMPTS", "2")))),
+            max_broaden_attempts=max(0, min(2, int(os.getenv("TALENT_SCOUT_MAX_BROADEN_ATTEMPTS", "2")))),
+            bypass_job_cache=_truthy(os.getenv("TALENT_SCOUT_BYPASS_JOB_CACHE")),
         )
 
     def jooble_api_key_for(self, country: str) -> str | None:

@@ -18,6 +18,7 @@ class TalentScoutState(TypedDict, total=False):
     collected_postings: list[dict[str, Any]]
     deduplicated_postings: list[dict[str, Any]]
     broaden_attempts: int
+    max_broaden_attempts: int
     min_postings: int
     limitations: Annotated[list[str], add]
     errors: Annotated[list[str], add]
@@ -37,5 +38,6 @@ class TalentScoutState(TypedDict, total=False):
     applied_preferences: dict[str, Any]
     save_preferences: bool
     provider_telemetry: dict[str, float | int]
+    llm_request_count: Annotated[int, add]
     research_id: str
     messages: Annotated[list[Any], add_messages]

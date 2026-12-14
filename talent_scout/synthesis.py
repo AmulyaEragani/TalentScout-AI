@@ -15,6 +15,7 @@ from talent_scout.schemas import (
     CompensationAnalysis,
     ConfidenceLevel,
     DemandAnalysis,
+    HiringOutlook,
     HiringRequest,
     JobPosting,
     MarketSynthesisDraft,
@@ -301,6 +302,8 @@ def validate_synthesis(
         expected = _expected_confidence(len(insight.evidence_posting_ids), demand.data_completeness.description_percentage)
         if insight.confidence is not expected:
             errors.append("Synthesis insight confidence does not match documented evidence thresholds.")
+    if demand.relevant_unique_posting_count < 8 and draft.hiring_outlook is not HiringOutlook.COMPETITIVE:
+        errors.append("Synthesis must use the neutral Competitive outlook for fewer than eight validated postings.")
     allowed_titles = {request.role.casefold(), *(variant.casefold() for variant in plan.title_variants)}
     if draft.suggested_job_title.casefold() not in allowed_titles:
         errors.append("Synthesis suggested a title outside the approved request variants.")

@@ -22,7 +22,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from talent_scout.config import Settings
 from talent_scout.graph import _request_from_state, build_graph, resume
@@ -31,8 +31,8 @@ from talent_scout.analysis import analyze_compensation, analyze_demand, build_sk
 from talent_scout.llm import get_chat_model
 from talent_scout.persistence import TokenRateLimiter
 from talent_scout.preferences import PreferenceMemory
-from talent_scout.reporting import build_market_report, export_report
-from talent_scout.schemas import CompensationAnalysis, DemandAnalysis, HiringRequest, JobPosting, SearchPlan, SkillBatchResult, WorkArrangement
+from talent_scout.reporting import build_market_report, export_report, normalize_report_for_display, render_markdown
+from talent_scout.schemas import CompensationAnalysis, DemandAnalysis, HiringRequest, JobPosting, MarketReport, SearchPlan, SkillBatchResult, WorkArrangement
 
 CURRENCIES = ("USD", "INR", "GBP", "EUR", "CAD", "AUD", "AED", "SGD", "JPY")
 ASSESSMENT_SAMPLES = {
@@ -184,11 +184,17 @@ def _stage(values: dict[str, Any], next_nodes: tuple[str, ...]) -> int:
 
 def _report_summary(report: dict[str, Any]) -> dict[str, Any]:
     """Safe display metadata for a report already authorized for this response."""
+    report = normalize_report_for_display(report)
     plan = report.get("approved_search_plan") or {}
     demand = report.get("demand") or {}
     recommendation = report.get("recommended_role") or {}
+    title_variants = plan.get("title_variants") if isinstance(plan.get("title_variants"), list) else []
+    recommended_title = recommendation.get("job_title")
+    # A no-evidence report deliberately withholds a recommendation. History
+    # should still name the role the user approved for research.
+    role = title_variants[0] if recommended_title == "Insufficient evidence" and title_variants else recommended_title or (title_variants[0] if title_variants else "Role unavailable")
     return {
-        "role": recommendation.get("job_title") or "Role unavailable",
+        "role": role,
         "location": plan.get("location") or "Location unavailable",
         "posting_count": demand.get("relevant_unique_posting_count", 0),
         "analysis_status": report.get("analysis_status", "unknown"),
@@ -235,6 +241,8 @@ class TalentScoutService:
     def state(self, thread_id: str) -> dict[str, Any]:
         state = self.graph.get_state({"configurable": {"thread_id": thread_id}})
         values = jsonable_encoder(dict(state.values))
+        if isinstance(values.get("final_report"), dict):
+            values["final_report"] = normalize_report_for_display(values["final_report"])
         next_nodes = tuple(state.next)
         interrupt: dict[str, Any] | None = None
         if "clarify" in next_nodes:
@@ -383,7 +391,13 @@ def create_app(settings: Settings | None = None, service: TalentScoutService | N
         service.require_owner(thread_id, owner(request))
         payload = approval.model_dump(exclude_none=True)
         if payload.get("plan") is not None:
-            payload["plan"] = SearchPlan.model_validate(payload["plan"]).model_dump(mode="json")
+            try:
+                payload["plan"] = SearchPlan.model_validate(payload["plan"]).model_dump(mode="json")
+            except ValidationError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Please correct the plan: days back must be 1–90, target postings must be 1–100, and a title and location are required.",
+                ) from exc
         service.resume(thread_id, payload)
         return service.state(thread_id)
 
@@ -454,19 +468,32 @@ def create_app(settings: Settings | None = None, service: TalentScoutService | N
         if not path.is_file():
             raise HTTPException(status_code=404, detail="Report file is unavailable.")
         try:
-            return _read_report(path)
+            return normalize_report_for_display(_read_report(path))
         except HTTPException:
             raise
 
     @app.get("/api/history/{research_id}/download/{format_name}")
-    def download_report(research_id: str, format_name: Literal["json", "markdown"], request: Request) -> FileResponse:
+    def download_report(research_id: str, format_name: Literal["json", "markdown"], request: Request) -> Response:
         entry = next((item for item in service.history.list_for_user(owner(request), limit=100) if item.research_id == research_id), None)
         if not entry:
             raise HTTPException(status_code=404, detail="Report not found.")
-        path = Path(entry.json_path if format_name == "json" else entry.markdown_path)
-        if not path.is_file():
+        json_path = Path(entry.json_path)
+        if not json_path.is_file():
             raise HTTPException(status_code=404, detail="Report file is unavailable.")
-        return FileResponse(path, filename=path.name)
+        normalized = normalize_report_for_display(_read_report(json_path))
+        try:
+            report_model = MarketReport.model_validate(normalized)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail="The saved report could not be normalized for download.") from exc
+        if format_name == "json":
+            return Response(
+                content=report_model.model_dump_json(indent=2), media_type="application/json",
+                headers={"Content-Disposition": "attachment; filename=talentscout-report.json"},
+            )
+        return Response(
+            content=render_markdown(report_model), media_type="text/markdown",
+            headers={"Content-Disposition": "attachment; filename=talentscout-report.md"},
+        )
 
     @app.get("/api/samples")
     def assessment_samples() -> list[dict[str, Any]]:

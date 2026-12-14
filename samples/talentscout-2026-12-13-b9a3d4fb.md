@@ -5,6 +5,11 @@ This report summarizes 20 unique sampled job posting(s) for Data Analyst in Bang
 ## Analysis status
 - Status: complete
 
+## Market synthesis provenance
+- Method: not_run
+- Attempts: 0
+- Deterministic fallback used: no
+
 ## Demand
 - Sampled unique postings: 20
 - Recency: {"0-7 days": 7, "8-30 days": 13, "31-90 days": 0, "90+ days": 0, "unknown": 0}

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from talent_scout.preferences import PreferenceMemory
+from talent_scout.schemas import SearchPlan
 from talent_scout.web import ResearchInput, TalentScoutService, _request_values, _stage, create_app
 
 
@@ -98,6 +99,20 @@ def test_fastapi_routes_and_preference_isolation(settings) -> None:
     assert service.preferences.review(second).currency is None
 
 
+def test_invalid_plan_is_rejected_before_resume_and_leaves_the_approval_interrupt(settings) -> None:
+    """The UI can retain a bad edit for correction without advancing the graph."""
+    service = service_for(settings)
+    owner = service.owner_for("e" * 32)
+    started = service.start(owner, ResearchInput(role="Data Analyst", location="Bangalore"))
+    thread_id = started["thread_id"]
+    plan = started["interrupt"]["plan"]
+    plan["date_posted_days"] = 100
+
+    with pytest.raises(ValidationError, match="date_posted_days"):
+        SearchPlan.model_validate(plan)
+    assert service.state(thread_id)["interrupt"]["kind"] == "plan_approval"
+
+
 def test_cached_skill_retry_requires_cached_postings(settings) -> None:
     service = service_for(settings)
     with pytest.raises(HTTPException) as blocked:
@@ -121,3 +136,17 @@ def test_assessment_samples_are_curated_separately_from_private_history() -> Non
 
 def test_partial_skill_analysis_reports_a_completed_workflow_with_partial_analysis() -> None:
     assert _stage({"final_report": {"analysis_status": "partial"}}, ()) == 10
+
+
+def test_no_evidence_history_summary_uses_the_approved_role_not_recommendation_sentinel() -> None:
+    from talent_scout.web import _report_summary
+
+    summary = _report_summary({
+        "demand": {"relevant_unique_posting_count": 0},
+        "recommended_role": {"job_title": "Insufficient evidence"},
+        "approved_search_plan": {"title_variants": ["Data Analyst"], "location": "Bangalore"},
+    })
+    assert summary["role"] == "Data Analyst"
+    assert summary["location"] == "Bangalore"
+    assert summary["posting_count"] == 0
+    assert summary["analysis_status"] == "no_evidence"

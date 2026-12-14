@@ -39,9 +39,9 @@ The workspace creates a persistent thread ID, displays the actual LangGraph inte
 
 ## Architecture
 
-`React client → FastAPI validation/session boundary → intake → clarify (conditional) → plan → approve plan → LLM tool decision → deduplicate → sufficient? → broaden (up to two) → demand/compensation → Send skill batches → merge → guarded LLM market synthesis → Pydantic report → JSON/Markdown export`
+`React client → FastAPI validation/session boundary → intake → clarify (conditional) → plan → approve plan → LLM tool decision → deduplicate → sufficient? → broaden (up to two) → demand/compensation → [zero evidence → truthful report] / [evidence → Send skill batches → merge → guarded LLM market synthesis] → Pydantic report → JSON/Markdown export`
 
-The graph uses a typed `TalentScoutState`, LangGraph `interrupt()`/`Command(resume=...)`, and a SQLite `SqliteSaver` checkpointer. The LLM receives only the compact approved plan and a bound provider-neutral `search_jobs` tool; it still decides whether and how to call it. Jooble and optional Adzuna results are cached per query, retried on transient HTTP failures, rate-limit-aware, bounded by a per-run request budget, validated with Pydantic, and deduplicated by source ID or canonical URL. Phase 2 uses LangGraph `Send` for token-aware skill batches (hard split after 200 postings) and a semaphore capped at two concurrent analysis calls by default. A separate structured market-synthesis node receives at most a 1,200-token evidence payload plus a 500-token response reserve per attempt, using the shared analysis token limiter. It treats representative descriptions as untrusted content. Python rejects drafts with unsupported counts, IDs, confidence, skills, salary bands, or candidate-supply claims and falls back to the deterministic report. No results are fabricated.
+The graph uses a typed `TalentScoutState`, LangGraph `interrupt()`/`Command(resume=...)`, and a SQLite `SqliteSaver` checkpointer. The LLM receives only the compact approved plan and a bound provider-neutral `search_jobs` tool; it still decides whether and how to call it. Jooble and optional Adzuna results are cached per query, retried on transient HTTP failures, rate-limit-aware, bounded by a per-run request budget, validated with Pydantic, and deduplicated by source ID or canonical URL. Explicit title, location, and seniority contradictions are removed before analysis; missing provider metadata is disclosed rather than guessed. Phase 2 uses LangGraph `Send` for token-aware skill batches (hard split after 200 postings) and a semaphore capped at two concurrent analysis calls by default. A separate structured market-synthesis node uses a compact, capped evidence payload and a reserved output/reasoning budget. It treats representative descriptions as untrusted content. Python rejects drafts with unsupported counts, IDs, confidence, skills, salary bands, or candidate-supply claims and falls back to the deterministic report. If no validated postings survive, the graph skips skills and synthesis and returns `no_evidence`: no outlook, recommendations, or market statistics are asserted.
 
 ## Persistent preferences and cache
 
@@ -49,9 +49,19 @@ Thread checkpoints, durable job-result cache, and long-term preferences use sepa
 
 Provider caches persist successful normalized responses for 24 hours by default. Every physical API attempt, including retries, consumes the graph-run request quota and is subject to the requests-per-minute limit. Groq skill batches are controlled by both concurrency and a rolling token-per-minute limiter.
 
+For an explicitly approved controlled live run, set `TALENT_SCOUT_PROVIDER_MAX_ATTEMPTS=1`, `TALENT_SCOUT_ANALYSIS_MAX_ATTEMPTS=1`, `TALENT_SCOUT_SYNTHESIS_MAX_ATTEMPTS=1`, and `TALENT_SCOUT_MAX_BROADEN_ATTEMPTS=0`. The graph records provider cache/API/retry telemetry and counts each LLM invocation in its checkpoint state.
+
+## Verified live behavior
+
+Controlled, capped live checks were completed with Adzuna and Groq. A cached Texas workflow used zero Adzuna HTTP requests, one cache hit, and three Groq requests; its constrained JSON-object synthesis passed all evidence guardrails. A separate Bangalore run deliberately bypassed the cache and made one fresh Adzuna request with no retry, plus three Groq requests with no retry. The Bangalore synthesis correctly fell back to the deterministic report when Groq output failed its qualitative-summary guardrail. These runs are private diagnostics, not public sample artifacts.
+
+## Public samples
+
+The two files in `samples/` are historical, genuine Adzuna snapshots: Bangalore (`b9a3d4fb`) and clarified Texas (`5883cd75`). Their JSON and Markdown exports are schema-validated and evidence-count consistent. They are not claims about current supply, current total demand, or the behavior of a future provider response. A later private Bangalore verification exposed and fixed location-punctuation matching; that pre-fix diagnostic report is intentionally not published as a sample.
+
 ## Limitations
 
-Salary statistics use only parseable, provider-supplied values; currencies remain separate and no exchange rates are invented. A job-posting sample measures advertised demand only; it cannot directly measure candidate supply. Market synthesis is attempted only with validated evidence and is skipped for zero-evidence runs. Its provenance (`llm`, deterministic fallback, or skipped) is retained separately from skill-extraction provenance. Dashboard charts appear only for a real completed report; UI and API tests use clearly labelled synthetic or live-mode-disabled fixtures. The React build currently ships Recharts in the primary client chunk; it can be code-split later if bundle size becomes important.
+Salary statistics use only parseable, provider-supplied values; currencies remain separate and no exchange rates are invented. Provider-reported salary availability is distinct from confirmed employer disclosure. A job-posting sample measures advertised demand only; it cannot directly measure candidate supply. Market synthesis is attempted only with validated evidence and is skipped for zero-evidence runs. Its provenance (`llm`, deterministic fallback, or skipped) is retained separately from skill-extraction provenance. Historical reports with zero postings are normalized at read/export time so legacy unsupported outlooks cannot be presented as current analysis. Dashboard charts appear only for a real completed report; UI and API tests use clearly labelled synthetic or live-mode-disabled fixtures. The React build currently ships Recharts in the primary client chunk; it can be code-split later if bundle size becomes important.
 
 ## Credentials
 
@@ -62,7 +72,7 @@ You need a **Groq API key** and a country-appropriate **Jooble API key**. The in
 1. Keep `JOBS_PROVIDER=jooble`, `JOBS_COUNTRY=in`, and add `JOOBLE_API_KEY_IN` plus `GROQ_API_KEY` to `.env`.
 2. Confirm your Groq and Jooble free-tier limits, then set `TALENT_SCOUT_LIVE_MODE=true`.
 3. Run `python -m talent_scout.cli --role "Data Analyst" --location Bangalore --thread-id live-jooble-in`.
-4. Resume the plan-approval interrupt with `{"approved": true}`. Review source links and run limitations; if access is rejected or no postings exist, the agent reports that honestly.
+4. Resume the plan-approval interrupt with `{"approved": true}`. Review source links and run limitations. If access is rejected, a country-specific provider key is absent, a quota is exhausted, or no postings exist, the agent returns `no_evidence` rather than reusing another provider's cache or presenting market claims.
 
 Do not change `JOBS_COUNTRY` to another country unless its matching `JOOBLE_API_KEY_<COUNTRY>` support has been configured and verified.
 
@@ -77,3 +87,7 @@ snapshots, not comprehensive labour market statistics.
 
 Live API usage is subject to provider quotas and terms:
 https://developer.adzuna.com/docs/terms_of_service
+
+## Free-host deployment
+
+FastAPI serves the compiled React bundle, so one web process is sufficient. `deployment.toml` builds the Vite client and starts Uvicorn using the host-provided `PORT` (falling back to `8000` locally). Keep all credentials in the host's server-side environment variables, set a unique `TALENT_SCOUT_SESSION_SECRET`, and leave both `TALENT_SCOUT_LIVE_MODE=false` and `TALENT_SCOUT_BYPASS_JOB_CACHE=false` by default. Do not upload `.env`, SQLite databases, `reports/`, internal audit notes, or assessment source material.

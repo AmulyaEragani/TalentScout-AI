@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import re
 from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,8 @@ from talent_scout.state import TalentScoutState
 
 GENERIC_ROLES = {"engineer", "developer", "analyst", "manager", "designer", "consultant", "scientist"}
 VAGUE_CLARIFICATION_ANSWERS = {"any", "anything", "idk", "i don't know", "dont know", "n/a", "na", "none", "not sure", "unknown", "unsure"}
+SENIORITY_TOKENS = {"senior", "lead", "principal", "staff", "junior", "entry", "intern", "graduate"}
+EXPLICIT_JUNIOR_TOKENS = {"junior", "entry", "intern", "graduate", "trainee"}
 
 
 class ToolCapableModel(Protocol):
@@ -67,7 +70,7 @@ def _title_variants(request: HiringRequest) -> list[str]:
     return list(dict.fromkeys(variants))[:3]
 
 
-def make_intake_node(preferences: PreferenceMemory):
+def make_intake_node(preferences: PreferenceMemory, max_broaden_attempts: int = 2):
     def intake_node(state: TalentScoutState) -> dict[str, Any]:
         user_id = state.get("user_id")
         applied: dict[str, Any] = {}
@@ -78,7 +81,7 @@ def make_intake_node(preferences: PreferenceMemory):
         questions = detect_ambiguity(request)
         event = "Applied confirmed preferences: " + ", ".join(sorted(applied)) + "." if applied else "Validated hiring request."
         serialized_questions = [item.model_dump() for item in questions]
-        return {"request": request.model_dump(mode="json"), "applied_preferences": applied, "clarification_questions": serialized_questions, "clarification_history": serialized_questions, "events": [event]}
+        return {"request": request.model_dump(mode="json"), "applied_preferences": applied, "clarification_questions": serialized_questions, "clarification_history": serialized_questions, "max_broaden_attempts": max_broaden_attempts, "events": [event]}
 
     return intake_node
 
@@ -166,8 +169,10 @@ def derive_country_from_location(location: str, fallback: str) -> str:
     return fallback.casefold().strip()
 
 
-def _tool_calls(model: ToolCapableModel, tool: Any, plan: SearchPlan) -> list[dict[str, Any]]:
+def _tool_calls(model: ToolCapableModel, tool: Any, plan: SearchPlan, on_attempt: Callable[[], None] | None = None) -> list[dict[str, Any]]:
     bound = model.bind_tools([tool])
+    if on_attempt is not None:
+        on_attempt()
     message = bound.invoke([SystemMessage(content=SEARCH_DECISION_PROMPT), HumanMessage(content=plan.model_dump_json())])
     return list(getattr(message, "tool_calls", []) or [])
 
@@ -178,12 +183,18 @@ def make_search_node(settings: Settings, client: JobsProvider, model_factory: Ca
     def search_node(state: TalentScoutState) -> dict[str, Any]:
         plan = SearchPlan.model_validate(state["search_plan"])
         country = derive_country_from_location(plan.location, settings.jobs_country)
+        llm_attempts = 0
+
+        def count_attempt() -> None:
+            nonlocal llm_attempts
+            llm_attempts += 1
+
         try:
-            calls = _tool_calls(model_factory(settings), tool, plan)
+            calls = _tool_calls(model_factory(settings), tool, plan, on_attempt=count_attempt)
         except LLMConfigurationError as exc:
-            return {"limitations": [str(exc)], "events": ["Skipped external search because live mode is disabled."]}
+            return {"limitations": [str(exc)], "events": ["Skipped external search because live mode is disabled."], "llm_request_count": llm_attempts}
         except Exception as exc:  # Provider failures must not create synthetic evidence.
-            return {"errors": [f"LLM tool decision failed: {type(exc).__name__}"], "limitations": ["No search was performed because the LLM tool decision failed."], "events": ["LLM tool decision failed."]}
+            return {"errors": [f"LLM tool decision failed: {type(exc).__name__}"], "limitations": ["No search was performed because the LLM tool decision failed."], "events": ["LLM tool decision failed."], "llm_request_count": llm_attempts}
         selected_calls = []
         for call in calls[: settings.max_concurrency]:
             if call.get("name") != tool.name:
@@ -219,24 +230,59 @@ def make_search_node(settings: Settings, client: JobsProvider, model_factory: Ca
                         warnings.append(outcome.warning)
         if not calls:
             warnings.append("The LLM returned no jobs-provider tool calls; no postings were fabricated.")
-        return {"collected_postings": state.get("collected_postings", []) + postings, "limitations": warnings, "provider_telemetry": getattr(client, "telemetry").snapshot(), "events": [f"Processed {len(calls)} model-selected search call(s) for country '{country}'."]}
+        return {"collected_postings": state.get("collected_postings", []) + postings, "limitations": warnings, "provider_telemetry": getattr(client, "telemetry").snapshot(), "llm_request_count": llm_attempts, "events": [f"Processed {len(calls)} model-selected search call(s) for country '{country}'."]}
 
     return search_node
 
 
+def _terms(value: str | None) -> set[str]:
+    """Normalize punctuation so provider locations such as ``Bangalore, Karnataka`` match Bangalore."""
+    return {part for part in re.findall(r"[a-z0-9]+", (value or "").casefold()) if len(part) > 2}
+
+
+def _is_relevant_posting(posting: JobPosting, request: HiringRequest, plan: SearchPlan) -> bool:
+    """Conservative title/location validation without relabelling seniority."""
+    title = posting.title.casefold()
+    variants = [request.role, *plan.title_variants]
+    title_matches = any(variant.casefold() in title for variant in variants if variant.strip())
+    if not title_matches:
+        requested_terms = set().union(*(_terms(variant) for variant in variants)) - GENERIC_ROLES - SENIORITY_TOKENS
+        title_matches = bool(requested_terms and requested_terms.issubset(_terms(posting.title)))
+    if not title_matches:
+        return False
+    # If a provider supplied a location, it must agree with the approved plan.
+    # Missing provider location remains explicitly incomplete rather than guessed.
+    location_terms = _terms(plan.location)
+    if posting.location and location_terms and not location_terms.intersection(_terms(posting.location)):
+        return False
+    requested_seniority = (request.seniority or "").casefold()
+    if requested_seniority in {"senior", "lead", "principal", "staff"} and EXPLICIT_JUNIOR_TOKENS.intersection(_terms(posting.title)):
+        return False
+    return True
+
+
 def deduplicate_node(state: TalentScoutState) -> dict[str, Any]:
     unique: dict[str, dict[str, Any]] = {}
+    request = _request_from_state(state)
+    plan = SearchPlan.model_validate(state["search_plan"])
+    rejected = 0
     for raw in state.get("collected_postings", []):
         posting = JobPosting.model_validate(raw)
+        if not _is_relevant_posting(posting, request, plan):
+            rejected += 1
+            continue
         key = f"id:{posting.source_id}" if posting.source_id else f"url:{str(posting.redirect_url).casefold()}"
         unique.setdefault(key, posting.model_dump(mode="json"))
-    return {"deduplicated_postings": list(unique.values()), "events": [f"Deduplicated to {len(unique)} posting(s)."]}
+    event = f"Validated relevance and deduplicated to {len(unique)} posting(s)."
+    if rejected:
+        event += f" Excluded {rejected} posting(s) that did not match the approved role, location, or explicit seniority constraints."
+    return {"deduplicated_postings": list(unique.values()), "events": [event]}
 
 
 def evidence_router(state: TalentScoutState) -> Literal["end", "broaden", "limited"]:
     if len(state.get("deduplicated_postings", [])) >= state.get("min_postings", 10):
         return "end"
-    if state.get("broaden_attempts", 0) < 2:
+    if state.get("broaden_attempts", 0) < state.get("max_broaden_attempts", 2):
         return "broaden"
     return "limited"
 
@@ -250,7 +296,13 @@ def broaden_node(state: TalentScoutState) -> dict[str, Any]:
 
 
 def limited_evidence_node(state: TalentScoutState) -> dict[str, Any]:
-    return {"limitations": ["Collected fewer postings than requested after two bounded expansions; treat this as limited evidence."], "events": ["Completed with limited evidence."]}
+    max_broaden_attempts = state.get("max_broaden_attempts", 2)
+    attempts = state.get("broaden_attempts", 0)
+    if max_broaden_attempts == 0:
+        limitation = "Collected fewer postings than requested; automatic search broadening was disabled for this run, so treat this as limited evidence."
+    else:
+        limitation = f"Collected fewer postings than requested after {attempts} bounded expansion(s); treat this as limited evidence."
+    return {"limitations": [limitation], "events": ["Completed with limited evidence."]}
 
 
 def market_metrics_node(state: TalentScoutState) -> dict[str, Any]:
@@ -262,6 +314,11 @@ def market_metrics_node(state: TalentScoutState) -> dict[str, Any]:
         "compensation_analysis": compensation.model_dump(mode="json"),
         "events": ["Computed demand and compensation metrics from deduplicated evidence."],
     }
+
+
+def analysis_router(state: TalentScoutState) -> Literal["report", "skills"]:
+    """Never invoke skills or synthesis when collection produced no evidence."""
+    return "report" if not state.get("deduplicated_postings", []) else "skills"
 
 
 def prepare_skill_batches_node(state: TalentScoutState) -> dict[str, Any]:
@@ -288,6 +345,7 @@ def make_skill_batch_node(settings: Settings, model_factory: Callable[[Settings]
         postings = [JobPosting.model_validate(item) for item in state["skill_batch"]]
         model: Any | None = None
         limitations: list[str] = []
+        llm_attempts = 0
         with semaphore:
             if settings.live_mode:
                 try:
@@ -295,9 +353,13 @@ def make_skill_batch_node(settings: Settings, model_factory: Callable[[Settings]
                 except Exception as exc:
                     limitations.append(f"LLM skill extraction unavailable: {type(exc).__name__}.")
             estimated_tokens = 200 + sum(skill_prompt_tokens(posting) for posting in postings)
-            result = extract_skill_batch(model, postings, state["skill_batch_index"], max_attempts=2, attempt_gate=lambda: token_limiter.consume(estimated_tokens))
+            def count_attempt() -> None:
+                nonlocal llm_attempts
+                llm_attempts += 1
+
+            result = extract_skill_batch(model, postings, state["skill_batch_index"], max_attempts=settings.analysis_max_attempts, attempt_gate=lambda: token_limiter.consume(estimated_tokens), on_attempt=count_attempt)
         event = f"Extracted validated skills from batch {state['skill_batch_index'] + 1}." if result.skills else f"Skill batch {state['skill_batch_index'] + 1} was skipped or failed: {'; '.join(limitations + result.limitations) or 'no validated skills returned.'}"
-        return {"skill_batch_results": [result.model_dump(mode="json")], "limitations": limitations + result.limitations, "events": [event]}
+        return {"skill_batch_results": [result.model_dump(mode="json")], "limitations": limitations + result.limitations, "llm_request_count": llm_attempts, "events": [event]}
 
     return analyze_skill_batch_node
 
@@ -336,9 +398,10 @@ def make_market_synthesis_node(settings: Settings, model_factory: Callable[[Sett
                 # completion tokens, so keep evidence at 1,000 tokens.
                 token_budget=min(1_000, settings.analysis_token_budget),
                 attempt_gate=lambda estimate: token_limiter.consume(estimate),
+                max_attempts=settings.synthesis_max_attempts,
             )
         event = "Generated guarded LLM market synthesis." if draft else "Used deterministic market-report fallback; LLM synthesis was unavailable, invalid, or skipped."
-        return {"synthesis_draft": draft.model_dump(mode="json") if draft else {}, "market_synthesis": provenance.model_dump(mode="json"), "events": [event]}
+        return {"synthesis_draft": draft.model_dump(mode="json") if draft else {}, "market_synthesis": provenance.model_dump(mode="json"), "llm_request_count": provenance.attempts, "events": [event]}
 
     return market_synthesis_node
 
@@ -352,10 +415,10 @@ def report_node(state: TalentScoutState) -> dict[str, Any]:
         postings=postings,
         demand=DemandAnalysis.model_validate(state["demand_analysis"]),
         compensation=CompensationAnalysis.model_validate(state["compensation_analysis"]),
-        skills=[SkillFrequency.model_validate(item) for item in state.get("priority_skills", [])],
-        skill_analysis=state.get("skill_analysis"),
-        synthesis_draft=state.get("synthesis_draft"),
-        market_synthesis=state.get("market_synthesis"),
+        skills=[SkillFrequency.model_validate(item) for item in state.get("priority_skills", [])] if postings else [],
+        skill_analysis=state.get("skill_analysis") if postings else None,
+        synthesis_draft=state.get("synthesis_draft") if postings else None,
+        market_synthesis=state.get("market_synthesis") if postings else {"method": "skipped_no_evidence"},
         clarification_questions=state.get("clarification_history", state.get("clarification_questions", [])),
         clarification_answers=state.get("clarification_answers", {}),
         run_notes=state.get("events", []),
@@ -388,7 +451,7 @@ def build_graph(settings: Settings | None = None, checkpointer: Any | None = Non
     analysis_semaphore = BoundedSemaphore(settings.analysis_max_concurrency)
     analysis_token_limiter = TokenRateLimiter(settings.analysis_tokens_per_minute)
     graph = StateGraph(TalentScoutState)
-    graph.add_node("intake", make_intake_node(preference_memory))
+    graph.add_node("intake", make_intake_node(preference_memory, settings.max_broaden_attempts))
     graph.add_node("clarify", clarification_node)
     graph.add_node("plan", plan_node)
     graph.add_node("approve_plan", approval_node)
@@ -414,7 +477,7 @@ def build_graph(settings: Settings | None = None, checkpointer: Any | None = Non
     graph.add_conditional_edges("deduplicate", evidence_router, {"end": "market_metrics", "broaden": "broaden", "limited": "limited_evidence"})
     graph.add_edge("broaden", "search")
     graph.add_edge("limited_evidence", "market_metrics")
-    graph.add_edge("market_metrics", "prepare_skill_batches")
+    graph.add_conditional_edges("market_metrics", analysis_router, {"report": "build_report", "skills": "prepare_skill_batches"})
     graph.add_conditional_edges("prepare_skill_batches", lambda state: skill_batch_router(state, free_tier_skill_batch_budget(settings.analysis_tokens_per_minute, settings.analysis_token_budget)), {"analyze_skill_batch": "analyze_skill_batch", "merge_skills": "merge_skills"})
     graph.add_edge("analyze_skill_batch", "merge_skills")
     graph.add_edge("merge_skills", "synthesize_market")

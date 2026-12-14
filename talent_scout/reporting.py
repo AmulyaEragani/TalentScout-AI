@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
-from talent_scout.analysis import CONFIDENCE_THRESHOLDS, normalize_employer_name
+from talent_scout.analysis import CONFIDENCE_THRESHOLDS, analyze_compensation, analyze_demand, normalize_employer_name
 from talent_scout.schemas import (
     CompensationAnalysis,
     AnalysisStatus,
@@ -52,6 +52,50 @@ def build_market_report(
     synthesis_draft: dict | MarketSynthesisDraft | None = None,
     market_synthesis: dict | SynthesisProvenance | None = None,
 ) -> MarketReport:
+    # A zero-posting run is a terminal no-evidence result. Never reuse caller
+    # supplied skills, synthesis, compensation, or recommendations: those may
+    # belong to stale checkpoint state from an earlier attempt.
+    if not postings:
+        empty_demand = analyze_demand([])
+        empty_compensation = analyze_compensation([])
+        no_evidence_note = "No validated job postings were collected, so skill extraction, market synthesis, compensation recommendations, and hiring outlook were skipped."
+        metadata = SkillAnalysis(
+            methods=[], analyzed_posting_count=0, description_coverage_percentage=0,
+            fallback_used=False, limitations=["Skill analysis was skipped because no validated postings were available."],
+        )
+        return MarketReport(
+            generated_at=date.today(),
+            analysis_status=AnalysisStatus.NO_EVIDENCE,
+            executive_summary=(
+                f"No validated job postings were collected for {request_role} in {plan.location}. "
+                "Market demand, compensation, skills, recommendations, and hiring outlook are unavailable until evidence is collected."
+            ),
+            demand=empty_demand,
+            compensation=empty_compensation,
+            priority_skills=[],
+            skill_analysis=metadata,
+            market_synthesis=SynthesisProvenance(
+                method="skipped_no_evidence",
+                limitations=["Market synthesis was skipped because no validated postings were available."],
+            ),
+            insights=[],
+            recommended_role=Recommendation(
+                job_title="Insufficient evidence",
+                salary_band=None,
+                priority_skills=[],
+                priority_skills_rationale="No validated posting evidence is available for a recommendation.",
+            ),
+            hiring_outlook=None,
+            hiring_outlook_justification="No hiring outlook is assessed because no validated postings were collected.",
+            confidence_thresholds=CONFIDENCE_THRESHOLDS,
+            run_notes=list(dict.fromkeys(run_notes + [no_evidence_note])),
+            clarification_questions=[ClarificationQuestion.model_validate(item) for item in clarification_questions or []],
+            clarification_answers=clarification_answers,
+            approved_search_plan=plan,
+            assumptions=["No market inference is made without validated posting evidence."],
+            limitations=list(dict.fromkeys(limitations + [no_evidence_note])),
+            evidence_links=[],
+        )
     confidence = _confidence(demand.relevant_unique_posting_count, demand.data_completeness.description_percentage)
     recent = demand.recency_distribution.get("0-7 days", 0)
     summary = f"This report summarizes {demand.relevant_unique_posting_count} unique sampled job posting(s) for {request_role} in {plan.location}, including {recent} posted in the last seven days; it is not a measure of total market demand. "
@@ -75,7 +119,10 @@ def build_market_report(
         employer_ids = [p.source_id for p in postings if normalize_employer_name(p.company) == normalize_employer_name(employer.employer)]
         deterministic_insights.append(Insight(statement=f"{employer.employer} appears most often in this sample ({len(employer_ids)} posting(s)).", confidence=employer_confidence, supporting_posting_count=len(employer_ids), evidence_posting_ids=employer_ids))
     salary_band = supported_salary_band(compensation)
-    outlook = None if not postings else HiringOutlook.COMPETITIVE if demand.relevant_unique_posting_count >= 20 else HiringOutlook.FAVOURABLE
+    # A very small posting sample cannot support a directional market claim.
+    # Keep the required qualified outlook neutral until at least eight relevant
+    # postings exist; zero evidence remains explicitly unassessed above.
+    outlook = None if not postings else HiringOutlook.COMPETITIVE
     outlook_justification = (
         "No hiring outlook is assessed because no validated postings were collected."
         if outlook is None
@@ -124,6 +171,53 @@ def build_market_report(
         limitations=report_limitations,
         evidence_links=[posting.redirect_url for posting in postings],
     )
+
+
+def normalize_report_for_display(report: dict) -> dict:
+    """Neutralize legacy invalid zero-evidence artifacts without rewriting them.
+
+    Historical files predate the zero-evidence invariant. They are retained for
+    auditability, but browser views and downloads must never show a favourable
+    outlook, skills, or recommendations for a zero-posting report.
+    """
+    demand = report.get("demand") if isinstance(report.get("demand"), dict) else {}
+    count = demand.get("relevant_unique_posting_count", 0)
+    try:
+        has_evidence = int(count) > 0
+    except (TypeError, ValueError):
+        has_evidence = False
+    if has_evidence:
+        return report
+    plan = report.get("approved_search_plan") if isinstance(report.get("approved_search_plan"), dict) else {}
+    location = plan.get("location") or "the requested location"
+    repaired = dict(report)
+    no_evidence_note = "This historical report was normalized because it contains no validated postings; market conclusions are unavailable."
+    repaired.update({
+        "analysis_status": AnalysisStatus.NO_EVIDENCE.value,
+        "executive_summary": f"No validated job postings are available for {location}. Market demand, compensation, skills, recommendations, and hiring outlook are unavailable until evidence is collected.",
+        "demand": analyze_demand([]).model_dump(mode="json"),
+        "compensation": analyze_compensation([]).model_dump(mode="json"),
+        "priority_skills": [],
+        "skill_analysis": SkillAnalysis(
+            methods=[], analyzed_posting_count=0, description_coverage_percentage=0,
+            fallback_used=False, limitations=["Skill analysis was skipped because no validated postings were available."],
+        ).model_dump(mode="json"),
+        "market_synthesis": SynthesisProvenance(
+            method="skipped_no_evidence",
+            limitations=["Market synthesis was skipped because no validated postings were available."],
+        ).model_dump(mode="json"),
+        "insights": [],
+        "recommended_role": Recommendation(
+            job_title="Insufficient evidence", salary_band=None, priority_skills=[],
+            priority_skills_rationale="No validated posting evidence is available for a recommendation.",
+        ).model_dump(mode="json"),
+        "hiring_outlook": None,
+        "hiring_outlook_justification": "No hiring outlook is assessed because no validated postings were collected.",
+        "evidence_links": [],
+    })
+    repaired["run_notes"] = list(dict.fromkeys(list(report.get("run_notes") or []) + [no_evidence_note]))
+    repaired["limitations"] = list(dict.fromkeys(list(report.get("limitations") or []) + [no_evidence_note]))
+    return repaired
 
 
 def render_markdown(report: MarketReport) -> str:

@@ -343,7 +343,7 @@ def free_tier_skill_batch_budget(tokens_per_minute: int, configured_budget: int)
     return max(1, min(3_600, configured_budget, tokens_per_minute // 2 - 200))
 
 
-def extract_skill_batch(model: StructuredSkillModel | None, postings: list[JobPosting], batch_index: int, max_attempts: int = 2, attempt_gate: Callable[[], bool] | None = None) -> SkillBatchResult:
+def extract_skill_batch(model: StructuredSkillModel | None, postings: list[JobPosting], batch_index: int, max_attempts: int = 2, attempt_gate: Callable[[], bool] | None = None, on_attempt: Callable[[], None] | None = None) -> SkillBatchResult:
     if model is None:
         return SkillBatchResult(batch_index=batch_index, limitations=["LLM skill extraction skipped because live model use is disabled."])
     compact = [{"posting_id": p.source_id, "title": p.title, "description": (p.description or "")[:360]} for p in postings]
@@ -359,6 +359,8 @@ def extract_skill_batch(model: StructuredSkillModel | None, postings: list[JobPo
                 structured_model = model.with_structured_output(SkillBatchResult, method="json_schema")
             except TypeError:
                 structured_model = model.with_structured_output(SkillBatchResult)
+            if on_attempt is not None:
+                on_attempt()
             result = structured_model.invoke([SystemMessage(content="You are a precise job-posting skill extractor."), HumanMessage(content=prompt)])
             parsed = SkillBatchResult.model_validate(result)
             return parsed.model_copy(update={"batch_index": batch_index})

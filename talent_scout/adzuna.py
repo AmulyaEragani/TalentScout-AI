@@ -36,22 +36,25 @@ class AdzunaClient:
     def __post_init__(self) -> None:
         self.cache = self.cache or PersistentJobCache(self.settings.cache_db, self.settings.cache_ttl_seconds)
         self.quota = self.quota or RequestQuota(self.settings.max_provider_requests, self.settings.provider_requests_per_minute)
+        self.max_attempts = min(self.max_attempts, self.settings.provider_max_attempts)
 
     def search(self, query: str, location: str, days: int = 30, results_per_page: int = 20, country: str | None = None) -> SearchToolResult:
         selected_country = (country or self.settings.adzuna_country).casefold().strip()
         key = (query.casefold().strip(), location.casefold().strip(), days, results_per_page, selected_country)
         cache_key = "adzuna:" + "|".join(map(str, key))
-        with self._cache_lock:
-            if key in self._cache:
-                self.telemetry.cache_hits += 1
-                return self._cache[key]
-        assert self.cache is not None and self.quota is not None
-        persisted = self.cache.get(cache_key)
-        if persisted:
-            self.telemetry.cache_hits += 1
+        if not self.settings.bypass_job_cache:
             with self._cache_lock:
-                self._cache[key] = persisted
-            return persisted
+                if key in self._cache:
+                    self.telemetry.cache_hits += 1
+                    return self._cache[key]
+        assert self.cache is not None and self.quota is not None
+        if not self.settings.bypass_job_cache:
+            persisted = self.cache.get(cache_key)
+            if persisted:
+                self.telemetry.cache_hits += 1
+                with self._cache_lock:
+                    self._cache[key] = persisted
+                return persisted
         if not self.settings.live_mode:
             return SearchToolResult(query=query, location=location, limited=True, warning="Live API use is disabled.")
         if not self.settings.adzuna_app_id or not self.settings.adzuna_app_key:

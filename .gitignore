@@ -30,3 +30,6 @@ web_client/vite.config.d.ts
 *.pem
 *.key
 Joveo_Talent_Agent_Assessment.pdf
+# Local-only assessment diagnostics; these are not release artifacts.
+ASSESSMENT_AUDIT.md
+LIVE_SYNTHESIS_SMOKE_TEST.md

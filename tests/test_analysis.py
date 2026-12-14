@@ -193,3 +193,8 @@ def test_malformed_structured_skill_output_has_bounded_retries() -> None:
     assert model.calls == 2
     assert result.skills == []
     assert "malformed structured output" in result.limitations[0]
+
+
+def test_provider_description_is_decoded_and_safely_converted_to_plain_text() -> None:
+    item = posting("html", description="<p>Python &amp; SQL<br/>experience</p>")
+    assert item.description == "Python & SQL experience"

@@ -4,9 +4,35 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
+from html import unescape
+from html.parser import HTMLParser
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+
+
+class _PlainTextHTMLParser(HTMLParser):
+    """Small dependency-free HTML-to-text adapter for untrusted provider copy."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def provider_plain_text(value: str | None) -> str | None:
+    if not value:
+        return value
+    parser = _PlainTextHTMLParser()
+    try:
+        parser.feed(unescape(value))
+        parser.close()
+        text = " ".join(parser.parts)
+    except Exception:
+        text = unescape(value)
+    return " ".join(text.split())
 
 
 class WorkArrangement(StrEnum):
@@ -68,6 +94,11 @@ class JobPosting(BaseModel):
     # Source payload is retained in graph state for honest provider-specific parsing.
     # It is deliberately excluded from the final report schema.
     raw: dict[str, Any] = Field(default_factory=dict, repr=False)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def normalize_provider_description(cls, value: Any) -> str | None:
+        return provider_plain_text(str(value)) if value is not None else None
 
 
 class SearchToolResult(BaseModel):
